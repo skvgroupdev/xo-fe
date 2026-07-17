@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { Symbol } from '../types'
 
@@ -7,14 +7,35 @@ type Props = {
   symbol: Symbol
   enabled: boolean
   pending: string | null
+  lastMove?: { x: number; y: number; symbol: Symbol }
   onMove: (x: number, y: number) => void
 }
 
 const coordinates = Array.from({ length: 15 }, (_, index) => index - 7)
+const adjacentOffsets = [
+  [-1, -1], [0, -1], [1, -1],
+  [-1, 0], [1, 0],
+  [-1, 1], [0, 1], [1, 1],
+] as const
 
-export const GameBoard = memo(function GameBoard({ board, symbol, enabled, pending, onMove }: Props) {
+function canTouchAnyStone(board: Record<string, Symbol>, x: number, y: number) {
+  if (!Object.keys(board).length) return true
+  return adjacentOffsets.some(([dx, dy]) => board[`${x + dx}:${y + dy}`])
+}
+
+export const GameBoard = memo(function GameBoard({ board, symbol, enabled, pending, lastMove, onMove }: Props) {
   const [focusIndex, setFocusIndex] = useState(112)
   const cells = useRef<Array<HTMLButtonElement | null>>([])
+
+  useEffect(() => {
+    if (!lastMove) return
+    const row = coordinates.indexOf(lastMove.y)
+    const col = coordinates.indexOf(lastMove.x)
+    if (row < 0 || col < 0) return
+    const index = row * 15 + col
+    setFocusIndex(index)
+    cells.current[index]?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+  }, [lastMove])
 
   const handleKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const row = Math.floor(index / 15)
@@ -37,15 +58,17 @@ export const GameBoard = memo(function GameBoard({ board, symbol, enabled, pendi
           const key = `${x}:${y}`
           const value = board[key]
           const index = row * 15 + col
-          const canPlace = enabled && !value
+          const isLastMove = lastMove?.x === x && lastMove.y === y
+          const canPlace = enabled && !value && canTouchAnyStone(board, x, y)
           return (
             <button
-              className={`cell ${value ? `cell--${value.toLowerCase()}` : ''} ${pending === key ? 'cell--pending' : ''}`}
+              className={`cell ${value ? `cell--${value.toLowerCase()}` : ''} ${pending === key ? 'cell--pending' : ''} ${isLastMove ? 'cell--last' : ''}`}
               key={key}
               ref={(node) => { cells.current[index] = node }}
               role="gridcell"
               tabIndex={focusIndex === index ? 0 : -1}
-              aria-label={`ແຖວ ${row + 1} ຖັນ ${col + 1}, ${value ?? 'ຫວ່າງ'}`}
+              aria-label={`ແຖວ ${row + 1} ຖັນ ${col + 1}, ${value ?? 'ຫວ່າງ'}${isLastMove ? ', ໝາກຫຼ້າສຸດ' : ''}`}
+              aria-current={isLastMove ? 'true' : undefined}
               disabled={!canPlace}
               data-preview={canPlace ? symbol : undefined}
               onFocus={() => setFocusIndex(index)}
